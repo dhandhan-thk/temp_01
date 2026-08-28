@@ -1,0 +1,344 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>포모도로 타이머</title>
+<style>
+  :root {
+    --bg: #1a1b26;
+    --card: #24253a;
+    --accent: #ff6b6b;
+    --accent2: #4ecdc4;
+    --text: #e8e9f3;
+    --muted: #8b8da8;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Malgun Gothic", sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+  }
+  .app {
+    width: 100%;
+    max-width: 420px;
+  }
+  h1 {
+    text-align: center;
+    font-size: 1.4rem;
+    font-weight: 600;
+    margin-bottom: 24px;
+    color: var(--muted);
+    letter-spacing: 0.05em;
+  }
+  .timer-card {
+    background: var(--card);
+    border-radius: 20px;
+    padding: 32px 24px;
+    text-align: center;
+    margin-bottom: 20px;
+    box-shadow: 0 10px 40px rgba(0,0,0,0.3);
+  }
+  .mode-tabs {
+    display: flex;
+    gap: 8px;
+    justify-content: center;
+    margin-bottom: 20px;
+  }
+  .mode-tab {
+    background: none;
+    border: none;
+    color: var(--muted);
+    padding: 6px 14px;
+    border-radius: 999px;
+    cursor: pointer;
+    font-size: 0.85rem;
+    transition: all 0.2s;
+  }
+  .mode-tab.active {
+    background: var(--accent);
+    color: white;
+  }
+  .display {
+    font-size: 4.5rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.02em;
+    margin: 12px 0 24px;
+  }
+  .ring-wrap { position: relative; width: 220px; height: 220px; margin: 0 auto 20px; }
+  svg { transform: rotate(-90deg); }
+  .ring-bg { fill: none; stroke: #2f3050; stroke-width: 10; }
+  .ring-fg { fill: none; stroke: var(--accent); stroke-width: 10; stroke-linecap: round; transition: stroke-dashoffset 1s linear; }
+  .ring-text { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 2.6rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .controls { display: flex; gap: 10px; justify-content: center; }
+  button.ctrl {
+    border: none;
+    border-radius: 12px;
+    padding: 12px 24px;
+    font-size: 1rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: transform 0.1s, opacity 0.2s;
+  }
+  button.ctrl:active { transform: scale(0.96); }
+  .btn-primary { background: var(--accent); color: white; }
+  .btn-secondary { background: #35375a; color: var(--text); }
+  .session-count { text-align: center; color: var(--muted); font-size: 0.85rem; margin-top: 16px; }
+
+  .todo-card {
+    background: var(--card);
+    border-radius: 20px;
+    padding: 20px;
+    box-shadow: 0 10px 40px rgba(0,0,0,0.3);
+  }
+  .todo-card h2 { font-size: 1rem; color: var(--muted); margin-bottom: 12px; font-weight: 600; }
+  .todo-input-row { display: flex; gap: 8px; margin-bottom: 14px; }
+  .todo-input-row input {
+    flex: 1;
+    background: #1a1b26;
+    border: 1px solid #35375a;
+    color: var(--text);
+    border-radius: 10px;
+    padding: 10px 12px;
+    font-size: 0.95rem;
+  }
+  .todo-input-row input:focus { outline: none; border-color: var(--accent2); }
+  .todo-input-row button {
+    background: var(--accent2);
+    color: #12131f;
+    border: none;
+    border-radius: 10px;
+    padding: 0 18px;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  ul#todoList { list-style: none; display: flex; flex-direction: column; gap: 8px; max-height: 260px; overflow-y: auto; }
+  ul#todoList li {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    background: #1a1b26;
+    border-radius: 10px;
+    padding: 10px 12px;
+  }
+  ul#todoList li.done span { text-decoration: line-through; color: var(--muted); }
+  ul#todoList li span { flex: 1; word-break: break-word; }
+  ul#todoList li .del {
+    cursor: pointer;
+    color: var(--muted);
+    font-size: 1.1rem;
+    background: none;
+    border: none;
+  }
+  ul#todoList li .del:hover { color: var(--accent); }
+  ul#todoList li input[type="checkbox"] { width: 18px; height: 18px; accent-color: var(--accent2); cursor: pointer; }
+  .empty { color: var(--muted); text-align: center; padding: 12px; font-size: 0.9rem; }
+</style>
+</head>
+<body>
+<div class="app">
+  <h1>🍅 POMODORO</h1>
+
+  <div class="timer-card">
+    <div class="mode-tabs">
+      <button class="mode-tab active" data-mode="work" data-min="25">집중 25</button>
+      <button class="mode-tab" data-mode="short" data-min="5">짧은 휴식 5</button>
+      <button class="mode-tab" data-mode="long" data-min="15">긴 휴식 15</button>
+    </div>
+
+    <div class="ring-wrap">
+      <svg width="220" height="220">
+        <circle class="ring-bg" cx="110" cy="110" r="100"></circle>
+        <circle class="ring-fg" id="ring" cx="110" cy="110" r="100"
+          stroke-dasharray="628" stroke-dashoffset="0"></circle>
+      </svg>
+      <div class="ring-text" id="display">25:00</div>
+    </div>
+
+    <div class="controls">
+      <button class="ctrl btn-primary" id="startBtn">시작</button>
+      <button class="ctrl btn-secondary" id="resetBtn">리셋</button>
+    </div>
+    <div class="session-count" id="sessionCount">완료한 집중 세션: 0</div>
+  </div>
+
+  <div class="todo-card">
+    <h2>오늘 할 일</h2>
+    <div class="todo-input-row">
+      <input type="text" id="todoInput" placeholder="할 일을 입력하고 Enter" maxlength="100">
+      <button id="addBtn">추가</button>
+    </div>
+    <ul id="todoList"></ul>
+  </div>
+</div>
+
+<script>
+(function() {
+  const CIRC = 2 * Math.PI * 100;
+  const ring = document.getElementById('ring');
+  const display = document.getElementById('display');
+  const startBtn = document.getElementById('startBtn');
+  const resetBtn = document.getElementById('resetBtn');
+  const sessionCountEl = document.getElementById('sessionCount');
+  const tabs = document.querySelectorAll('.mode-tab');
+
+  let totalSeconds = 25 * 60;
+  let remaining = totalSeconds;
+  let timerId = null;
+  let running = false;
+  let sessions = parseInt(localStorage.getItem('pomo_sessions') || '0', 10);
+  let currentMode = 'work';
+
+  sessionCountEl.textContent = `완료한 집중 세션: ${sessions}`;
+
+  function fmt(s) {
+    const m = Math.floor(s / 60).toString().padStart(2, '0');
+    const sec = (s % 60).toString().padStart(2, '0');
+    return `${m}:${sec}`;
+  }
+
+  function render() {
+    display.textContent = fmt(remaining);
+    const offset = CIRC * (1 - remaining / totalSeconds);
+    ring.style.strokeDashoffset = offset;
+    document.title = running ? `${fmt(remaining)} - 포모도로` : '포모도로 타이머';
+  }
+
+  function tick() {
+    remaining--;
+    if (remaining < 0) {
+      clearInterval(timerId);
+      running = false;
+      startBtn.textContent = '시작';
+      if (currentMode === 'work') {
+        sessions++;
+        localStorage.setItem('pomo_sessions', sessions);
+        sessionCountEl.textContent = `완료한 집중 세션: ${sessions}`;
+      }
+      try {
+        const ctx = new (window.AudioContext || window.webkitAudioContext)();
+        const o = ctx.createOscillator();
+        const g = ctx.createGain();
+        o.connect(g); g.connect(ctx.destination);
+        o.frequency.value = 880;
+        g.gain.setValueAtTime(0.2, ctx.currentTime);
+        g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.6);
+        o.start(); o.stop(ctx.currentTime + 0.6);
+      } catch(e) {}
+      remaining = 0;
+      render();
+      return;
+    }
+    render();
+  }
+
+  startBtn.addEventListener('click', () => {
+    if (running) {
+      clearInterval(timerId);
+      running = false;
+      startBtn.textContent = '시작';
+    } else {
+      if (remaining <= 0) remaining = totalSeconds;
+      running = true;
+      startBtn.textContent = '일시정지';
+      timerId = setInterval(tick, 1000);
+    }
+  });
+
+  resetBtn.addEventListener('click', () => {
+    clearInterval(timerId);
+    running = false;
+    startBtn.textContent = '시작';
+    remaining = totalSeconds;
+    render();
+  });
+
+  tabs.forEach(tab => {
+    tab.addEventListener('click', () => {
+      tabs.forEach(t => t.classList.remove('active'));
+      tab.classList.add('active');
+      currentMode = tab.dataset.mode;
+      totalSeconds = parseInt(tab.dataset.min, 10) * 60;
+      remaining = totalSeconds;
+      clearInterval(timerId);
+      running = false;
+      startBtn.textContent = '시작';
+      render();
+    });
+  });
+
+  render();
+
+  // Todo list
+  const todoInput = document.getElementById('todoInput');
+  const addBtn = document.getElementById('addBtn');
+  const todoList = document.getElementById('todoList');
+  let todos = JSON.parse(localStorage.getItem('pomo_todos') || '[]');
+
+  function saveTodos() {
+    localStorage.setItem('pomo_todos', JSON.stringify(todos));
+  }
+
+  function renderTodos() {
+    todoList.innerHTML = '';
+    if (todos.length === 0) {
+      const li = document.createElement('li');
+      li.className = 'empty';
+      li.textContent = '할 일이 없습니다. 추가해보세요!';
+      li.style.background = 'none';
+      todoList.appendChild(li);
+      return;
+    }
+    todos.forEach((todo, i) => {
+      const li = document.createElement('li');
+      if (todo.done) li.classList.add('done');
+      const cb = document.createElement('input');
+      cb.type = 'checkbox';
+      cb.checked = todo.done;
+      cb.addEventListener('change', () => {
+        todos[i].done = cb.checked;
+        saveTodos();
+        renderTodos();
+      });
+      const span = document.createElement('span');
+      span.textContent = todo.text;
+      const del = document.createElement('button');
+      del.className = 'del';
+      del.textContent = '✕';
+      del.addEventListener('click', () => {
+        todos.splice(i, 1);
+        saveTodos();
+        renderTodos();
+      });
+      li.appendChild(cb);
+      li.appendChild(span);
+      li.appendChild(del);
+      todoList.appendChild(li);
+    });
+  }
+
+  function addTodo() {
+    const text = todoInput.value.trim();
+    if (!text) return;
+    todos.push({ text, done: false });
+    todoInput.value = '';
+    saveTodos();
+    renderTodos();
+  }
+
+  addBtn.addEventListener('click', addTodo);
+  todoInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') addTodo();
+  });
+
+  renderTodos();
+})();
+</script>
+</body>
+</html>

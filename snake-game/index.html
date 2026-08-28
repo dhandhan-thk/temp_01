@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>스네이크</title>
+<style>
+  :root {
+    --bg: #0f1115;
+    --board: #171a21;
+    --grid: #1f232c;
+    --snake: #4ecdc4;
+    --snake-head: #6ee7dd;
+    --food: #ff6b6b;
+    --text: #e8e9f3;
+    --muted: #8b8da8;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Malgun Gothic", sans-serif;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 16px;
+    padding: 20px;
+  }
+  h1 { font-size: 1.3rem; color: var(--muted); letter-spacing: 0.05em; }
+  .hud {
+    display: flex;
+    gap: 24px;
+    font-size: 0.95rem;
+  }
+  .hud span { color: var(--muted); }
+  .hud b { color: var(--text); }
+  #board {
+    background: var(--board);
+    border-radius: 12px;
+    box-shadow: 0 10px 40px rgba(0,0,0,0.4);
+    image-rendering: pixelated;
+  }
+  .controls-hint { color: var(--muted); font-size: 0.85rem; text-align: center; }
+  .dpad {
+    display: grid;
+    grid-template-columns: 56px 56px 56px;
+    grid-template-rows: 56px 56px 56px;
+    gap: 6px;
+  }
+  .dpad button {
+    background: #24253a;
+    border: none;
+    border-radius: 12px;
+    color: var(--text);
+    font-size: 1.4rem;
+    cursor: pointer;
+  }
+  .dpad button:active { background: #35375a; }
+  #up { grid-column: 2; grid-row: 1; }
+  #left { grid-column: 1; grid-row: 2; }
+  #right { grid-column: 3; grid-row: 2; }
+  #down { grid-column: 2; grid-row: 3; }
+  .board-wrap {
+    position: relative;
+    line-height: 0;
+  }
+  .overlay {
+    position: absolute;
+    inset: 0;
+    background: rgba(15,17,21,0.9);
+    border-radius: 12px;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    flex-direction: column;
+    gap: 12px;
+    z-index: 10;
+    text-align: center;
+    padding: 20px;
+  }
+  .overlay.show { display: flex; }
+  .overlay h2 { font-size: 1.6rem; }
+  .overlay p { color: var(--muted); }
+  .btn {
+    background: var(--snake);
+    color: #0f1115;
+    border: none;
+    border-radius: 10px;
+    padding: 10px 22px;
+    font-weight: 700;
+    font-size: 1rem;
+    cursor: pointer;
+  }
+</style>
+</head>
+<body>
+<h1>🐍 SNAKE</h1>
+<div class="hud">
+  <span>점수: <b id="score">0</b></span>
+  <span>최고 기록: <b id="highscore">0</b></span>
+</div>
+<div class="board-wrap">
+  <canvas id="board"></canvas>
+  <div class="overlay" id="overlay">
+    <h2 id="overlayTitle">게임 시작</h2>
+    <p id="overlayMsg">방향키를 눌러 시작하세요</p>
+    <button class="btn" id="restartBtn">다시 시작</button>
+  </div>
+</div>
+<div class="controls-hint">방향키 또는 WASD로 조작하세요 (모바일은 아래 버튼 사용)</div>
+<div class="dpad">
+  <button id="up">↑</button>
+  <button id="left">←</button>
+  <button id="right">→</button>
+  <button id="down">↓</button>
+</div>
+
+<script>
+(function() {
+  const GRID = 20;
+  const CELL = 22;
+  const canvas = document.getElementById('board');
+  const ctx = canvas.getContext('2d');
+  canvas.width = GRID * CELL;
+  canvas.height = GRID * CELL;
+
+  const scoreEl = document.getElementById('score');
+  const highscoreEl = document.getElementById('highscore');
+  const overlay = document.getElementById('overlay');
+  const overlayTitle = document.getElementById('overlayTitle');
+  const overlayMsg = document.getElementById('overlayMsg');
+  const restartBtn = document.getElementById('restartBtn');
+
+  let highscore = parseInt(localStorage.getItem('snake_highscore') || '0', 10);
+  highscoreEl.textContent = highscore;
+
+  let snake, dir, nextDir, food, score, running, gameOver, tickMs, timer;
+
+  function randCell() {
+    return { x: Math.floor(Math.random() * GRID), y: Math.floor(Math.random() * GRID) };
+  }
+
+  function placeFood() {
+    let f;
+    do {
+      f = randCell();
+    } while (snake.some(s => s.x === f.x && s.y === f.y));
+    return f;
+  }
+
+  function reset() {
+    snake = [{ x: 10, y: 10 }, { x: 9, y: 10 }, { x: 8, y: 10 }];
+    dir = { x: 1, y: 0 };
+    nextDir = { x: 1, y: 0 };
+    food = placeFood();
+    score = 0;
+    scoreEl.textContent = score;
+    tickMs = 130;
+    running = false;
+    gameOver = false;
+    overlayTitle.textContent = '게임 시작';
+    overlayMsg.textContent = '방향키를 눌러 시작하세요';
+    overlay.classList.add('show');
+    draw();
+  }
+
+  function startLoop() {
+    if (timer) clearInterval(timer);
+    timer = setInterval(step, tickMs);
+  }
+
+  function step() {
+    dir = nextDir;
+    const head = { x: snake[0].x + dir.x, y: snake[0].y + dir.y };
+
+    if (head.x < 0 || head.x >= GRID || head.y < 0 || head.y >= GRID ||
+        snake.some(s => s.x === head.x && s.y === head.y)) {
+      endGame();
+      return;
+    }
+
+    snake.unshift(head);
+
+    if (head.x === food.x && head.y === food.y) {
+      score += 10;
+      scoreEl.textContent = score;
+      food = placeFood();
+      if (tickMs > 60) {
+        tickMs -= 3;
+        startLoop();
+      }
+    } else {
+      snake.pop();
+    }
+    draw();
+  }
+
+  function endGame() {
+    clearInterval(timer);
+    running = false;
+    gameOver = true;
+    if (score > highscore) {
+      highscore = score;
+      localStorage.setItem('snake_highscore', highscore);
+      highscoreEl.textContent = highscore;
+      overlayTitle.textContent = '🎉 신기록!';
+    } else {
+      overlayTitle.textContent = '게임 오버';
+    }
+    overlayMsg.textContent = `점수: ${score}`;
+    overlay.classList.add('show');
+  }
+
+  function draw() {
+    ctx.fillStyle = '#171a21';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    ctx.strokeStyle = '#1f232c';
+    ctx.lineWidth = 1;
+    for (let i = 0; i <= GRID; i++) {
+      ctx.beginPath();
+      ctx.moveTo(i * CELL, 0);
+      ctx.lineTo(i * CELL, canvas.height);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(0, i * CELL);
+      ctx.lineTo(canvas.width, i * CELL);
+      ctx.stroke();
+    }
+
+    ctx.fillStyle = '#ff6b6b';
+    roundRect(food.x * CELL + 2, food.y * CELL + 2, CELL - 4, CELL - 4, 6);
+    ctx.fill();
+
+    snake.forEach((s, i) => {
+      ctx.fillStyle = i === 0 ? '#6ee7dd' : '#4ecdc4';
+      roundRect(s.x * CELL + 1, s.y * CELL + 1, CELL - 2, CELL - 2, 5);
+      ctx.fill();
+    });
+  }
+
+  function roundRect(x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.arcTo(x + w, y, x + w, y + h, r);
+    ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r);
+    ctx.arcTo(x, y, x + w, y, r);
+    ctx.closePath();
+  }
+
+  function setDir(x, y) {
+    if (dir.x === -x && dir.y === -y) return;
+    nextDir = { x, y };
+    if (!running && !gameOver) {
+      running = true;
+      overlay.classList.remove('show');
+      startLoop();
+    }
+  }
+
+  window.addEventListener('keydown', (e) => {
+    switch (e.key) {
+      case 'ArrowUp': case 'w': case 'W': setDir(0, -1); e.preventDefault(); break;
+      case 'ArrowDown': case 's': case 'S': setDir(0, 1); e.preventDefault(); break;
+      case 'ArrowLeft': case 'a': case 'A': setDir(-1, 0); e.preventDefault(); break;
+      case 'ArrowRight': case 'd': case 'D': setDir(1, 0); e.preventDefault(); break;
+    }
+  });
+
+  document.getElementById('up').addEventListener('click', () => setDir(0, -1));
+  document.getElementById('down').addEventListener('click', () => setDir(0, 1));
+  document.getElementById('left').addEventListener('click', () => setDir(-1, 0));
+  document.getElementById('right').addEventListener('click', () => setDir(1, 0));
+
+  restartBtn.addEventListener('click', reset);
+
+  reset();
+})();
+</script>
+</body>
+</html>
